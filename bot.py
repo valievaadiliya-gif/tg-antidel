@@ -20,10 +20,14 @@ def run_web():
 
 def db():
     c = sqlite3.connect("bot_data.db")
-    c.execute("CREATE TABLE IF NOT EXISTS conn (cid TEXT PRIMARY KEY, oid INT)")
-    c.execute("CREATE TABLE IF NOT EXISTS users (uid INT PRIMARY KEY, pro TEXT)")
+    c.execute("CREATE TABLE IF NOT EXISTS conn (cid TEXT PRIMARY KEY, oid INT, info TEXT)")
+    c.execute("CREATE TABLE IF NOT EXISTS users (uid INT PRIMARY KEY, pro TEXT, info TEXT)")
     c.execute("CREATE TABLE IF NOT EXISTS msgs (cid TEXT, chid INT, mid INT, snd TEXT, txt TEXT, mt TEXT, fid TEXT, PRIMARY KEY (cid, chid, mid))")
     return c
+
+def format_user(u):
+    uname = f"@{u.username}" if u.username else "без юзернейма"
+    return f"<a href='tg://user?id={u.id}'>{u.full_name}</a> ({uname}, <code>{u.id}</code>)"
 
 def get_pro_until(uid):
     if uid == ADMIN_ID: return datetime.now() + timedelta(days=3650)
@@ -36,13 +40,18 @@ def get_pro_until(uid):
 @bot.message_handler(commands=["start"])
 def start(m):
     uid = m.from_user.id
+    u_info = format_user(m.from_user)
     trial_msg = ""
     with db() as c:
         row = c.execute("SELECT pro FROM users WHERE uid=?", (uid,)).fetchone()
         if not row:
             until = (datetime.now() + timedelta(hours=24)).isoformat()
-            c.execute("INSERT INTO users VALUES (?,?)", (uid, until))
+            c.execute("INSERT INTO users VALUES (?,?,?)", (uid, until, u_info))
             trial_msg = "\n🎁 <b>Тебе активирован бесплатный Pro на 24 часа!</b>\n"
+            if uid != ADMIN_ID:
+                bot.send_message(ADMIN_ID, f"👤 <b>Новый пользователь запустил бота:</b>\n{u_info}")
+        else:
+            c.execute("UPDATE users SET info=? WHERE uid=?", (u_info, uid))
 
     pro_dt = get_pro_until(uid)
     st = f"✅ Pro (до {pro_dt.strftime('%d.%m %H:%M')})" if pro_dt else "❌ Базовый (только текст)"
@@ -54,10 +63,18 @@ def start(m):
 def admin(m):
     if m.from_user.id != ADMIN_ID: return
     c = db()
-    c1 = c.execute("SELECT COUNT(*) FROM conn").fetchone()[0]
-    c2 = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    c3 = c.execute("SELECT COUNT(*) FROM msgs").fetchone()[0]
-    bot.send_message(m.chat.id, f"🛠 <b>Админка</b>\nПодключений: {c1}\nВсего юзеров: {c2}\nСообщений в базе: {c3}")
+    conns = c.execute("SELECT info FROM conn").fetchall()
+    users_cnt = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    msgs_cnt = c.execute("SELECT COUNT(*) FROM msgs").fetchone()[0]
+    
+    conn_list = "\n".join([f"• {row[0]}" for row in conns]) if conns else "Пока никого нет"
+    bot.send_message(
+        m.chat.id,
+        f"🛠 <b>Админ-панель</b>\n\n"
+        f"👥 Всего нажали Start: <b>{users_cnt}</b>\n"
+        f"💾 Сообщений в кэше: <b>{msgs_cnt}</b>\n\n"
+        f"🔌 <b>Подключили к бизнесу ({len(conns)}):</b>\n{conn_list}"
+    )
 
 @bot.callback_query_handler(func=lambda c: c.data == "buy")
 def buy(c):
@@ -71,13 +88,23 @@ def pre(q): bot.answer_pre_checkout_query(q.id, ok=True)
 def paid(m):
     cur = get_pro_until(m.from_user.id) or datetime.now()
     until = (cur + timedelta(days=30)).isoformat()
-    with db() as c: c.execute("INSERT OR REPLACE INTO users VALUES (?,?)", (m.from_user.id, until))
+    u_info = format_user(m.from_user)
+    with db() as c: c.execute("INSERT OR REPLACE INTO users VALUES (?,?,?)", (m.from_user.id, until, u_info))
     bot.send_message(m.chat.id, "🎉 <b>Оплата прошла!</b>\nPro продлен на 30 дней.")
+    bot.send_message(ADMIN_ID, f"💰 <b>Новая оплата {PRO_PRICE} Stars!</b>\nОт: {u_info}")
 
 @bot.business_connection_handler(func=lambda c: True)
 def b_conn(c):
-    with db() as con: con.execute("INSERT OR REPLACE INTO conn VALUES (?,?)", (c.id, c.user.id))
-    if c.is_enabled: bot.send_message(c.user.id, "✅ Подключено к бизнес-аккаунту!")
+    u_info = format_user(c.user)
+    with db() as con:
+        if c.is_enabled:
+            con.execute("INSERT OR REPLACE INTO conn VALUES (?,?,?)", (c.id, c.user.id, u_info))
+        else:
+            con.execute("DELETE FROM conn WHERE cid=?", (c.id,))
+    if c.is_enabled:
+        bot.send_message(c.user.id, "✅ Подключено к бизнес-аккаунту!")
+        if c.user.id != ADMIN_ID:
+            bot.send_message(ADMIN_ID, f"🔌 <b>Новое подключение к бизнесу!</b>\nПользователь: {u_info}")
 
 @bot.business_message_handler(func=lambda m: True, content_types=["text","photo","voice","video_note","video"])
 def b_msg(m):
@@ -124,4 +151,4 @@ def b_del(d):
             else: bot.send_message(r[0], h+mr[1])
 
 threading.Thread(target=run_web, daemon=True).start()
-bot.infinity_polling(allowed_updates=["message","callback_query","pre_checkout_query","business_connection","business_message","edited_business_message","deleted_business_messages"])
+bot.infinity_polling(skip_pending=True)
