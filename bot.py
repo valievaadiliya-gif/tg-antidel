@@ -146,8 +146,9 @@ def b_edit(m):
             cur.execute("SELECT snd, txt FROM msgs WHERE cid=%s AND chid=%s AND mid=%s", (m.business_connection_id, m.chat.id, m.message_id))
             mr = cur.fetchone()
             if mr:
-                nt = m.text or m.caption or "[медиа]"
-                bot.send_message(r[0], f"✏️ <b>Изменено</b> от <b>{mr[0]}</b>:\n<b>Было:</b> {mr[1]}\n<b>Стало:</b> {nt}")
+                nt = m.text or m.caption or ""
+                if not nt or nt == mr[1]: return
+                bot.send_message(r[0], f"✏️ <b>Изменено</b> от <b>{mr[0]}</b>:\n<b>Было:</b> {mr[1] or '[медиа]'}\n<b>Стало:</b> {nt}")
                 cur.execute("UPDATE msgs SET txt=%s WHERE cid=%s AND chid=%s AND mid=%s", (nt, m.business_connection_id, m.chat.id, m.message_id))
 
 @bot.deleted_business_messages_handler(func=lambda d: True)
