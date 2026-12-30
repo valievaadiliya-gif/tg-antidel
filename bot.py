@@ -108,6 +108,11 @@ def paid(m):
     bot.send_message(m.chat.id, "🎉 <b>Оплата прошла!</b>\nPro продлен на 30 дней.")
     bot.send_message(ADMIN_ID, f"💰 <b>Новая оплата {PRO_PRICE} Stars!</b>\nОт: {u_info}")
 
+@bot.my_chat_member_handler(func=lambda m: True)
+def on_block(m):
+    if m.new_chat_member.status == "kicked" and m.from_user.id != ADMIN_ID:
+        bot.send_message(ADMIN_ID, f"🚫 <b>Пользователь заблокировал бота:</b>\n{format_user(m.from_user)}")
+
 @bot.business_connection_handler(func=lambda c: True)
 def b_conn(c):
     u_info = format_user(c.user)
@@ -121,6 +126,9 @@ def b_conn(c):
         bot.send_message(c.user.id, "✅ Подключено к бизнес-аккаунту!")
         if c.user.id != ADMIN_ID:
             bot.send_message(ADMIN_ID, f"🔌 <b>Новое подключение к бизнесу!</b>\nПользователь: {u_info}")
+    else:
+        if c.user.id != ADMIN_ID:
+            bot.send_message(ADMIN_ID, f"❌ <b>Отключил бота от бизнеса:</b>\nПользователь: {u_info}")
 
 @bot.business_message_handler(func=lambda m: True, content_types=["text","photo","voice","video_note","video"])
 def b_msg(m):
