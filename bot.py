@@ -6,7 +6,8 @@ from telebot.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButt
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 DB_URL = os.environ.get("DATABASE_URL")
 ADMIN_ID = 1326803009
-PRO_PRICE = 39
+PRO_PRICE = 50
+ADMIN_TEST_MODE = False
 bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML")
 
 class PingHandler(BaseHTTPRequestHandler):
@@ -34,7 +35,8 @@ def format_user(u):
     return f"<a href='tg://user?id={u.id}'>{u.full_name}</a> ({uname}, <code>{u.id}</code>)"
 
 def get_pro_until(uid):
-    if uid == ADMIN_ID: return datetime.now() + timedelta(days=3650)
+    if uid == ADMIN_ID and not ADMIN_TEST_MODE:
+        return datetime.now() + timedelta(days=3650)
     with get_conn() as c:
         with c.cursor() as cur:
             cur.execute("SELECT pro FROM users WHERE uid=%s", (uid,))
@@ -43,6 +45,37 @@ def get_pro_until(uid):
                 dt = datetime.fromisoformat(r[0])
                 if dt > datetime.now(): return dt
     return None
+
+def get_main_kb(uid):
+    kb = InlineKeyboardMarkup()
+    kb.add(InlineKeyboardButton(f"⭐ Купить Pro на 30 дней ({PRO_PRICE} Stars)", callback_data="buy"))
+    if uid == ADMIN_ID:
+        test_label = "🧪 Тест-режим: ВКЛ (нажми чтобы выкл)" if ADMIN_TEST_MODE else "🧪 Тест-режим: ВЫКЛ (глазами юзера)"
+        kb.add(InlineKeyboardButton("🛠 Админ-панель", callback_data="admin_panel"))
+        kb.add(InlineKeyboardButton(test_label, callback_data="toggle_test"))
+    return kb
+
+def send_admin_panel(chat_id):
+    with get_conn() as c:
+        with c.cursor() as cur:
+            cur.execute("SELECT info FROM conn")
+            conns = cur.fetchall()
+            cur.execute("SELECT COUNT(*) FROM users")
+            users_cnt = cur.fetchone()[0]
+            cur.execute("SELECT COUNT(*) FROM msgs")
+            msgs_cnt = cur.fetchone()[0]
+    conn_list = "\n".join([f"• {row[0]}" for row in conns]) if conns else "Пока никого нет"
+    kb = InlineKeyboardMarkup()
+    kb.add(InlineKeyboardButton("🔄 Обновить статистику", callback_data="admin_panel"))
+    kb.add(InlineKeyboardButton("🔙 В главное меню", callback_data="back_start"))
+    msg_text = (
+        f"🛠 <b>Админ-панель (Neon DB)</b>\n\n"
+        f"👥 Всего нажали Start: <b>{users_cnt}</b>\n"
+        f"💾 Сообщений в кэше: <b>{msgs_cnt}</b>\n\n"
+        f"🔌 <b>Подключили к бизнесу ({len(conns)}):</b>\n{conn_list}\n\n"
+        f"🎁 Подарить Pro на 30 дней: <code>/givepro ID</code>"
+    )
+    bot.send_message(chat_id, msg_text, reply_markup=kb)
 
 @bot.message_handler(commands=["start"])
 def start(m):
@@ -61,38 +94,70 @@ def start(m):
                     bot.send_message(ADMIN_ID, f"👤 <b>Новый пользователь запустил бота:</b>\n{u_info}")
             else:
                 cur.execute("UPDATE users SET info=%s WHERE uid=%s", (u_info, uid))
-
     pro_dt = get_pro_until(uid)
     st = f"✅ Pro (до {pro_dt.strftime('%d.%m %H:%M')})" if pro_dt else "❌ Базовый (только текст)"
-    kb = InlineKeyboardMarkup()
-    kb.add(InlineKeyboardButton(f"⭐ Купить Pro на 30 дней ({PRO_PRICE} Stars)", callback_data="buy"))
-    bot.send_message(m.chat.id, f"👋 <b>Бот-перехватчик готов!</b>{trial_msg}\n<b>Статус:</b> {st}\n\n<b>Как подключить (нужен Premium):</b>\n<i>Настройки → Telegram для бизнеса → Чат-боты</i> (@antidel_guard_bot)", reply_markup=kb)
+    text = (
+        f"👋 <b>Бот-перехватчик готов!</b>{trial_msg}\n"
+        f"<b>Твой статус:</b> {st}\n\n"
+        f"📋 <b>Как работают статусы:</b>\n\n"
+        f"🎁 <b>Пробный Pro (24 часа)</b> — выдаётся новичкам бесплатно, открыты все функции.\n\n"
+        f"💎 <b>Статус Pro ({PRO_PRICE} Stars / 30 дней):</b>\n"
+        f"• Перехват удалённых <b>фото и видео</b>\n"
+        f"• Сохранение удалённых <b>кружков и голосовых</b>\n"
+        f"• Перехват текста и истории изменений\n\n"
+        f"🆓 <b>Базовый статус (когда Pro закончится):</b>\n"
+        f"• Бот продолжит <b>бесплатно</b> присылать удалённый и изменённый <b>текст</b>\n"
+        f"• Вместо фото, видео, кружков и голосовых будет приходить уведомление о скрытом медиа (продлить Pro можно в любой момент)\n\n"
+        f"⚙️ <b>Как подключить (нужен Telegram Premium):</b>\n"
+        f"<i>Настройки → Telegram для бизнеса → Чат-боты</i> (@antidel_guard_bot)"
+    )
+    bot.send_message(m.chat.id, text, reply_markup=get_main_kb(uid))
 
 @bot.message_handler(commands=["admin"])
 def admin(m):
+    if m.from_user.id == ADMIN_ID:
+        send_admin_panel(m.chat.id)
+
+@bot.message_handler(commands=["givepro"])
+def givepro(m):
     if m.from_user.id != ADMIN_ID: return
+    parts = m.text.split()
+    if len(parts) < 2 or not parts[1].isdigit():
+        bot.send_message(m.chat.id, "⚠️ Напиши так: <code>/givepro 123456789</code>")
+        return
+    target_id = int(parts[1])
+    cur_dt = get_pro_until(target_id) or datetime.now()
+    until = (cur_dt + timedelta(days=30)).isoformat()
     with get_conn() as c:
         with c.cursor() as cur:
-            cur.execute("SELECT info FROM conn")
-            conns = cur.fetchall()
-            cur.execute("SELECT COUNT(*) FROM users")
-            users_cnt = cur.fetchone()[0]
-            cur.execute("SELECT COUNT(*) FROM msgs")
-            msgs_cnt = cur.fetchone()[0]
-    
-    conn_list = "\n".join([f"• {row[0]}" for row in conns]) if conns else "Пока никого нет"
-    bot.send_message(
-        m.chat.id,
-        f"🛠 <b>Админ-панель (Neon DB)</b>\n\n"
-        f"👥 Всего нажали Start: <b>{users_cnt}</b>\n"
-        f"💾 Сообщений в кэше: <b>{msgs_cnt}</b>\n\n"
-        f"🔌 <b>Подключили к бизнесу ({len(conns)}):</b>\n{conn_list}"
-    )
+            cur.execute("INSERT INTO users VALUES (%s,%s,%s) ON CONFLICT (uid) DO UPDATE SET pro=%s", (target_id, until, f"ID {target_id}", until))
+    bot.send_message(m.chat.id, f"✅ Выдан Pro на 30 дней пользователю <code>{target_id}</code>!")
+    try:
+        bot.send_message(target_id, "🎁 <b>Администратор подарил тебе статус Pro на 30 дней!</b>")
+    except Exception:
+        pass
 
-@bot.callback_query_handler(func=lambda c: c.data == "buy")
-def buy(c):
-    bot.answer_callback_query(c.id)
-    bot.send_invoice(c.from_user.id, "Pro на 30 дней", "Перехват удаленных фото, кружков и голосовых", "pro30", "", "XTR", [LabeledPrice("Pro", PRO_PRICE)])
+@bot.callback_query_handler(func=lambda c: True)
+def callbacks(c):
+    global ADMIN_TEST_MODE
+    uid = c.from_user.id
+    if c.data == "buy":
+        bot.answer_callback_query(c.id)
+        bot.send_invoice(uid, "Pro на 30 дней", "Перехват удаленных фото, кружков и голосовых", "pro30", "", "XTR", [LabeledPrice("Pro", PRO_PRICE)])
+    elif c.data == "admin_panel" and uid == ADMIN_ID:
+        bot.answer_callback_query(c.id)
+        send_admin_panel(c.message.chat.id)
+    elif c.data == "back_start":
+        bot.answer_callback_query(c.id)
+        start(c.message)
+    elif c.data == "toggle_test" and uid == ADMIN_ID:
+        ADMIN_TEST_MODE = not ADMIN_TEST_MODE
+        with get_conn() as con:
+            with con.cursor() as cur:
+                if ADMIN_TEST_MODE:
+                    cur.execute("DELETE FROM users WHERE uid=%s", (ADMIN_ID,))
+        bot.answer_callback_query(c.id, "Режим переключён!")
+        start(c.message)
 
 @bot.pre_checkout_query_handler(func=lambda q: True)
 def pre(q): bot.answer_pre_checkout_query(q.id, ok=True)
