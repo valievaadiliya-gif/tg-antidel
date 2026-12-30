@@ -158,15 +158,17 @@ def admin_reply_buttons(m):
 def refund_stars(m):
     if m.from_user.id != ADMIN_ID: return
     parts = m.text.split()
-    if len(parts) < 2:
-        bot.send_message(m.chat.id, "⚠️ Напиши так: <code>/refund ID_операции</code>")
+    if len(parts) < 3:
+        bot.send_message(m.chat.id, "⚠️ Напиши так:\n<code>/refund ID_юзера ID_операции</code>")
         return
-    charge_id = parts[1].strip()
+    uid = int(parts[1].strip())
+    charge_id = parts[2].strip()
     try:
-        bot.refund_star_payment(ADMIN_ID, charge_id)
-        bot.send_message(m.chat.id, "✅ <b>39 звёзд успешно возвращены на твой аккаунт!</b>")
+        bot.refund_star_payment(user_id=uid, telegram_payment_charge_id=charge_id)
+        bot.send_message(m.chat.id, f"✅ <b>Звёзды успешно возвращены пользователю {uid}!</b>")
     except Exception as e:
         bot.send_message(m.chat.id, f"❌ Ошибка возврата: <code>{e}</code>")
+
 
 @bot.callback_query_handler(func=lambda c: c.data == "buy")
 def buy(c):
