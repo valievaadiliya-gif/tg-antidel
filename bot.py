@@ -214,6 +214,7 @@ def b_conn(c):
 
 @bot.business_message_handler(func=lambda m: True, content_types=["text","photo","voice","video_note","video"])
 def b_msg(m):
+    if m.from_user and m.from_user.is_bot: return
     with get_conn() as c:
         with c.cursor() as cur:
             cur.execute("SELECT oid FROM conn WHERE cid=%s", (m.business_connection_id,))
@@ -229,6 +230,7 @@ def b_msg(m):
 @bot.edited_business_message_handler(func=lambda m: True)
 def b_edit(m):
     with get_conn() as c:
+        if m.from_user and m.from_user.is_bot: return
         with c.cursor() as cur:
             cur.execute("SELECT oid FROM conn WHERE cid=%s", (m.business_connection_id,))
             r = cur.fetchone()
