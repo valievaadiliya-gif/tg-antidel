@@ -1,5 +1,4 @@
 import os, psycopg2, threading, telebot, requests
-
 import os, psycopg2, threading, telebot
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from datetime import datetime, timedelta
@@ -8,7 +7,7 @@ from telebot.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButt
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 DB_URL = os.environ.get("DATABASE_URL")
 ADMIN_ID = 1326803009
-PRO_PRICE = 10
+PRO_PRICE = 39
 ADMIN_TEST_MODE = False
 bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML")
 
