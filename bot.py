@@ -154,6 +154,19 @@ def admin_reply_buttons(m):
         state_txt = "ВКЛЮЧЕН (ты видишь бота глазами новичка)" if ADMIN_TEST_MODE else "ВЫКЛЮЧЕН (возвращен бесконечный админский Pro)"
         bot.send_message(m.chat.id, f"🧪 <b>Тест-режим {state_txt}</b>", reply_markup=get_admin_reply_kb())
         start(m)
+@bot.message_handler(commands=["refund"])
+def refund_stars(m):
+    if m.from_user.id != ADMIN_ID: return
+    parts = m.text.split()
+    if len(parts) < 2:
+        bot.send_message(m.chat.id, "⚠️ Напиши так: <code>/refund ID_операции</code>")
+        return
+    charge_id = parts[1].strip()
+    try:
+        bot.refund_star_payment(ADMIN_ID, charge_id)
+        bot.send_message(m.chat.id, "✅ <b>39 звёзд успешно возвращены на твой аккаунт!</b>")
+    except Exception as e:
+        bot.send_message(m.chat.id, f"❌ Ошибка возврата: <code>{e}</code>")
 
 @bot.callback_query_handler(func=lambda c: c.data == "buy")
 def buy(c):
