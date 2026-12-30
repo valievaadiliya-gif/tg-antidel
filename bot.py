@@ -1,3 +1,5 @@
+import os, psycopg2, threading, telebot, requests
+
 import os, psycopg2, threading, telebot
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from datetime import datetime, timedelta
@@ -155,6 +157,7 @@ def admin_reply_buttons(m):
         bot.send_message(m.chat.id, f"🧪 <b>Тест-режим {state_txt}</b>", reply_markup=get_admin_reply_kb())
         start(m)
 @bot.message_handler(commands=["refund"])
+@bot.message_handler(commands=["refund"])
 def refund_stars(m):
     if m.from_user.id != ADMIN_ID: return
     parts = m.text.split()
@@ -163,13 +166,15 @@ def refund_stars(m):
         return
     uid = int(parts[1].strip())
     charge_id = parts[2].strip()
-    try:
-        bot.refund_star_payment(user_id=uid, telegram_payment_charge_id=charge_id)
+    res = requests.post(
+        f"https://telegram.org{BOT_TOKEN}/refundStarPayment",
+        json={"user_id": uid, "telegram_payment_charge_id": charge_id}
+    ).json()
+    if res.get("ok"):
         bot.send_message(m.chat.id, f"✅ <b>Звёзды успешно возвращены пользователю {uid}!</b>")
-    except Exception as e:
-        bot.send_message(m.chat.id, f"❌ Ошибка возврата: <code>{e}</code>")
-
-
+    else:
+        bot.send_message(m.chat.id, f"❌ Ошибка возврата: <code>{res}</code>")
+        
 @bot.callback_query_handler(func=lambda c: c.data == "buy")
 def buy(c):
     bot.answer_callback_query(c.id)
