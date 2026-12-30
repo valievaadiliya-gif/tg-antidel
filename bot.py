@@ -6,7 +6,7 @@ from telebot.types import LabeledPrice, InlineKeyboardMarkup, InlineKeyboardButt
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 DB_URL = os.environ.get("DATABASE_URL")
 ADMIN_ID = 1326803009
-PRO_PRICE = 25
+PRO_PRICE = 50
 bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML")
 
 class PingHandler(BaseHTTPRequestHandler):
